@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#2c3e50">
+  <title>ColorVision Home</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%A8%3C/text%3E%3C/svg%3E">
+  
+  <style>
+    /* === ESTILOS GLOBALES === */
+    body { font-family: Arial, sans-serif; margin: 0; background: #f2f2f2; }
+    header { background: #2c3e50; color: white; padding: 12px; text-align: center; font-size: 20px; }
+    
+    /* === SISTEMA DE NAVEGACIÓN SPA === 
+       Ocultamos todas las pantallas por defecto y solo mostramos la que tiene la clase .active */
+    .screen { display: none; padding: 16px; }
+    .active { display: block; }
+    
+    /* === COMPONENTES === */
+    .card { background: white; padding: 16px; border-radius: 10px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+    button { width: 100%; padding: 10px; margin-top: 10px; border: none; border-radius: 6px; background: #3498db; color: white; font-size: 16px; cursor: pointer; }
+    button:hover { background: #2980b9; }
+    img, canvas { width: 100%; max-width: 400px; margin-top: 10px; border-radius: 6px; }
+    #status { margin-top: 10px; font-size: 14px; color: #555; }
+  </style>
+</head>
+<body>
+
+<header>ColorVision Home</header>
+
+<!-- PANTALLA 1: Bienvenida -->
+<div id="screen1" class="screen active">
+  <div class="card">
+    <h2>Bienvenido</h2>
+    <p>Visualiza cómo quedaría tu pared antes de pintar.</p>
+    <button onclick="goToScreen(2)">Empezar</button>
+  </div>
+</div>
+
+<!-- PANTALLA 2: Controles y Configuración -->
+<div id="screen2" class="screen">
+  <div class="card">
+    <h2>1. Subir imagen</h2>
+    <input id="fileInput" type="file" accept="image/*">
+    <img id="preview">
+  </div>
+
+  <div class="card">
+    <h2>2. Elegir primer color</h2>
+    <input id="colorPicker" type="color" value="#ff0000">
+    <p id="colorLabel">#ff0000</p>
+    <input id="opacitySlider" type="range" min="0" max="1" step="0.1" value="0.4">
+    <label for="opacitySlider">Opacidad: <span id="opacityLabel">0.4</span></label>
+  </div>
+
+  <div class="card">
+    <h2>3. Elegir segundo color</h2>
+    <input id="colorPicker2" type="color" value="#0000ff">
+    <p id="colorLabel2">#0000ff</p>
+    <input id="opacitySlider2" type="range" min="0" max="1" step="0.1" value="0.3">
+    <label for="opacitySlider2">Opacidad: <span id="opacityLabel2">0.3</span></label>
+  </div>
+
+  <div class="card">
+    <h2>4. Elegir tercer color</h2>
+    <input id="colorPicker3" type="color" value="#00ff00">
+    <p id="colorLabel3">#00ff00</p>
+    <input id="opacitySlider3" type="range" min="0" max="1" step="0.1" value="0.2">
+    <label for="opacitySlider3">Opacidad: <span id="opacityLabel3">0.2</span></label>
+  </div>
+
+  <button id="applyButton">Generar resultados</button>
+  <p id="status">Sube una imagen para comenzar</p>
+</div>
+
+<!-- PANTALLA 3: Resultados -->
+<div id="screen3" class="screen">
+  <div class="card">
+    <h2>Resultados</h2>
+    <p>Aquí puedes comparar las tres opciones de colores.</p>
+  </div>
+
+  <!-- Canvas oculto usado como motor gráfico para mezclar la imagen y los colores -->
+  <canvas id="canvas" style="display:none;"></canvas>
+
+  <div class="card">
+    <h2>Resultado 1</h2>
+    <img id="result1">
+    <button id="saveButton1">Guardar Resultado 1</button>
+    <button id="downloadButton1">Descargar Resultado 1</button>
+  </div>
+
+  <div class="card">
+    <h2>Resultado 2</h2>
+    <img id="result2">
+    <button id="saveButton2">Guardar Resultado 2</button>
+    <button id="downloadButton2">Descargar Resultado 2</button>
+  </div>
+
+  <div class="card">
+    <h2>Resultado 3</h2>
+    <img id="result3">
+    <button id="saveButton3">Guardar Resultado 3</button>
+    <button id="downloadButton3">Descargar Resultado 3</button>
+  </div>
+
+  <button id="loadButton">Cargar guardados</button>
+  <button onclick="resetApp()">Reiniciar</button>
+  <button onclick="goToScreen(2)">Volver</button>
+</div>
+
+<script>
+  // ==========================================
+  // 1. SELECTORES DEL DOM
+  // ==========================================
+  const fileInput = document.getElementById('fileInput')
+  const preview = document.getElementById('preview')
+  const applyButton = document.getElementById('applyButton')
+  const canvas = document.getElementById('canvas')
+  const status = document.getElementById('status')
+
+  // Selectores agrupados para facilitar la lectura
+  const pickers = [
+    { color: document.getElementById('colorPicker'), label: document.getElementById('colorLabel'), slider: document.getElementById('opacitySlider'), opacityLabel: document.getElementById('opacityLabel'), result: document.getElementById('result1') },
+    { color: document.getElementById('colorPicker2'), label: document.getElementById('colorLabel2'), slider: document.getElementById('opacitySlider2'), opacityLabel: document.getElementById('opacityLabel2'), result: document.getElementById('result2') },
+    { color: document.getElementById('colorPicker3'), label: document.getElementById('colorLabel3'), slider: document.getElementById('opacitySlider3'), opacityLabel: document.getElementById('opacityLabel3'), result: document.getElementById('result3') }
+  ]
+
+  // Estado global de la aplicación
+  let originalImageData = ''
+
+  // ==========================================
+  // 2. CONTROL DE NAVEGACIÓN
+  // ==========================================
+  function goToScreen(num) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'))
+    document.getElementById('screen' + num).classList.add('active')
+  }
+
+  // ==========================================
+  // 3. EVENTOS DE INTERFAZ (UI REACTIVA)
+  // ==========================================
+  // Actualiza los textos numéricos/hexadecimales cuando el usuario mueve los controles
+  pickers.forEach(p => {
+    p.color.addEventListener('input', () => p.label.textContent = p.color.value)
+    p.slider.addEventListener('input', () => p.opacityLabel.textContent = p.slider.value)
+  })
+
+  // ==========================================
+  // 4. CARGA DE IMAGEN (FILE READER API)
+  // ==========================================
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files[0]
+    if (!file) return
+
+    // Leemos el archivo en memoria y lo convertimos a Base64 para poder pintarlo
+    const reader = new FileReader()
+    reader.onload = () => {
+      originalImageData = reader.result
+      preview.src = originalImageData
+      status.textContent = "Imagen cargada"
+    }
+    reader.readAsDataURL(file)
+  })
+
+  // ==========================================
+  // 5. MOTOR GRÁFICO (CANVAS API)
+  // ==========================================
+  applyButton.addEventListener('click', async () => {
+    if (!originalImageData) {
+      status.textContent = "Error: Primero sube una imagen"
+      return
+    }
+
+    // Cargamos la imagen en un objeto Image() para poder pintarla en el canvas
+    const image = new Image()
+    image.src = originalImageData
+    await new Promise(resolve => image.onload = resolve) // Esperamos a que la imagen cargue
+
+    canvas.width = image.width
+    canvas.height = image.height
+    const ctx = canvas.getContext('2d')
+
+    // Función auxiliar para generar cada mezcla de color
+    function renderColor(color, opacity, targetImg) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height); // Limpiamos canvas anterior
+      ctx.drawImage(image, 0, 0); // Capa 1: Foto original
+      
+      // Capa 2: Rectángulo de color con transparencia
+      ctx.fillStyle = color;
+      ctx.globalAlpha = parseFloat(opacity);
+      ctx.fillRect(0, 0, canvas.width, canvas.height); 
+      
+      ctx.globalAlpha = 1; // Restauramos alfa por seguridad
+      targetImg.src = canvas.toDataURL(); // Exportamos a la etiqueta <img>
+    }
+
+    // Generamos las 3 previsualizaciones iterando sobre nuestra configuración
+    pickers.forEach((p, index) => {
+      renderColor(p.color.value, p.slider.value, p.result)
+    })
+
+    goToScreen(3)
+    status.textContent = "Resultados generados correctamente"
+  })
+  
+// ==========================================
+// 6. DESCARGA DE RESULTADOS
+// ==========================================
+
+function descargarImagen(imgElement, nombreArchivo) {
+  const url = imgElement.src;
+
+  // Si no hay imagen, no hacemos nada
+  if (!url || url.length < 10) {
+    alert("No hay imagen generada todavía");
+    return;
+  }
+
+  // Crear enlace invisible
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nombreArchivo;
+
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+// Eventos de descarga
+document.getElementById("downloadButton1").addEventListener("click", () => {
+  descargarImagen(document.getElementById("result1"), "resultado1.png");
+});
+
+document.getElementById("downloadButton2").addEventListener("click", () => {
+  descargarImagen(document.getElementById("result2"), "resultado2.png");
+});
+
+document.getElementById("downloadButton3").addEventListener("click", () => {
+  descargarImagen(document.getElementById("result3"), "resultado3.png");
+});
+
+  // ==========================================
+  // 7. REINICIO DE LA APP
+  // ==========================================
+  function resetApp() {
+    preview.src = ''
+    pickers.forEach(p => p.result.src = '')
+    originalImageData = ''
+    fileInput.value = '' // Reseteamos el input file
+    status.textContent = "App reiniciada. Sube una nueva imagen."
+    goToScreen(1)
+  }
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js')
+        .then(reg => console.log('Service Worker registered:', reg.scope))
+        .catch(err => console.warn('Service Worker registration failed:', err));
+        
+// ==========================================
+// 8. GUARDAR RESULTADOS EN LOCALSTORAGE
+// ==========================================
+
+function guardarResultado(num, imgElement) {
+  const url = imgElement.src;
+
+  if (!url || url.length < 10) {
+    alert("No hay imagen generada todavía");
+    return;
+  }
+
+  localStorage.setItem("resultado" + num, url);
+  alert("Resultado " + num + " guardado correctamente");
+}
+
+document.getElementById("saveButton1").addEventListener("click", () => {
+  guardarResultado(1, document.getElementById("result1"));
+});
+
+document.getElementById("saveButton2").addEventListener("click", () => {
+  guardarResultado(2, document.getElementById("result2"));
+});
+
+document.getElementById("saveButton3").addEventListener("click", () => {
+  guardarResultado(3, document.getElementById("result3"));
+});
+
+
+// ==========================================
+// 9. CARGAR RESULTADOS DESDE LOCALSTORAGE
+// ==========================================
+
+document.getElementById("loadButton").addEventListener("click", () => {
+  const r1 = localStorage.getItem("resultado1");
+  const r2 = localStorage.getItem("resultado2");
+  const r3 = localStorage.getItem("resultado3");
+
+  if (!r1 && !r2 && !r3) {
+    alert("No hay resultados guardados");
+    return;
+  }
+
+  if (r1) document.getElementById("result1").src = r1;
+  if (r2) document.getElementById("result2").src = r2;
+  if (r3) document.getElementById("result3").src = r3;
+
+  alert("Resultados cargados correctamente");
+});
+
+    });
+  }
+</script>
+
+</body>
+</html>
